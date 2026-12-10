@@ -33,7 +33,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var rootText: TextView
     private lateinit var stateText: TextView
-    private lateinit var closeBox: CheckBox
+    private lateinit var closeBox: Switch
     private lateinit var rootDot: android.view.View
     private lateinit var activeText: TextView
     private lateinit var totalInstancesText: TextView
@@ -228,10 +228,11 @@ class MainActivity : AppCompatActivity() {
         (root.getChildAt(root.childCount - 1).layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(14)
 
         val opt = card("RUN OPTIONS")
-        closeBox = CheckBox(this).apply {
+        closeBox = Switch(this).apply {
             text = "Close Discord when everything is done"; isChecked = prefs().getBoolean("close_discord", true); setTextColor(TXT)
             textSize = 13f
-            buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            thumbTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            trackTintList = android.content.res.ColorStateList.valueOf(0xFF526078.toInt())
             setOnCheckedChangeListener { _, checked -> prefs().edit().putBoolean("close_discord", checked).apply() }
         }
         opt.addView(closeBox)
@@ -364,12 +365,12 @@ class MainActivity : AppCompatActivity() {
             text = "Used only when an instance has no custom interval. Minimum 10 seconds."
             setTextColor(MUTED); textSize = 12f; setPadding(dp(2), dp(6), 0, dp(8))
         })
-        val close = CheckBox(this).apply {
+        val close = Switch(this).apply {
             text = "Close Discord when automation finishes"
             isChecked = prefs().getBoolean("close_discord", true); setTextColor(TXT)
             buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
         }
-        val vibrate = CheckBox(this).apply {
+        val vibrate = Switch(this).apply {
             text = "Vibrate after each successful send"
             isChecked = prefs().getBoolean("vibrate", false); setTextColor(TXT)
             buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
@@ -558,7 +559,7 @@ class MainActivity : AppCompatActivity() {
         val name = f("Name", "Instance name", ins.name)
         val link = f("Channel link", "https://discord.com/channels/...", ins.link)
         val msgs = f("Messages (one per line)", "hey\nsecond message", ins.msgs, lines = 4)
-        val oneBox = CheckBox(this).apply {
+        val oneBox = Switch(this).apply {
             text = "Send all of this as ONE message (keep line breaks)"
             isChecked = ins.one; setTextColor(TXT)
             buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
@@ -568,7 +569,7 @@ class MainActivity : AppCompatActivity() {
         val gap = f("Seconds between messages (minimum 10)", "Empty = random 60-75s",
             ins.gap?.toString() ?: "", number = true)
         val loops = f("Times through the list", "e.g. 1", ins.loops.toString(), number = true)
-        val forever = CheckBox(this).apply {
+        val forever = Switch(this).apply {
             text = "Repeat forever"; isChecked = ins.forever; setTextColor(TXT)
             buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
             setPadding(dp(4), dp(12), 0, dp(4))

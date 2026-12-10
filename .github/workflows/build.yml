@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,3 +24,11 @@ jobs:
         with:
           name: VortexXAuto-apk
           path: app/build/outputs/apk/debug/VortexXAuto.apk
+      - name: Publish public APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: VortexXAuto v0.1.${{ github.run_number }}
+          files: app/build/outputs/apk/debug/VortexXAuto.apk
+          generate_release_notes: true
+          make_latest: true

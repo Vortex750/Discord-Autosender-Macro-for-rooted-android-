@@ -33,20 +33,30 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootText: TextView
     private lateinit var stateText: TextView
     private lateinit var closeBox: CheckBox
+    private lateinit var rootDot: android.view.View
+    private lateinit var activeText: TextView
 
-    private val BG = 0xFF0E1014.toInt()
-    private val CARD = 0xFF171A21.toInt()
-    private val FIELD = 0xFF20242D.toInt()
-    private val ACCENT = 0xFF7C5CFF.toInt()
-    private val TXT = 0xFFF2F3F7.toInt()
-    private val MUTED = 0xFF8A90A0.toInt()
-    private val GREEN = 0xFF3DDC84.toInt()
-    private val RED = 0xFFE5484D.toInt()
+    private val BG = 0xFF080B12.toInt()
+    private val CARD = 0xFF111827.toInt()
+    private val BORDER = 0xFF1F2A3D.toInt()
+    private val FIELD = 0xFF182033.toInt()
+    private val PILL = 0xFF1B2335.toInt()
+    private val ACCENT = 0xFF5B7CFF.toInt()
+    private val TXT = 0xFFF3F5FA.toInt()
+    private val MUTED = 0xFF9AA4B8.toInt()
+    private val GREEN = 0xFF22C55E.toInt()
+    private val RED = 0xFFFF6B81.toInt()
+    private val DARKTXT = 0xFF04210F.toInt()
     private val linkRx = Regex("""https://(www\.)?discord(app)?\.com/channels/(@me|\d+)/\d+""")
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun rounded(color: Int, r: Int) = android.graphics.drawable.GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(r).toFloat()
+    private fun rounded(color: Int, r: Int, stroke: Int = 0) =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color); cornerRadius = dp(r).toFloat()
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+    private fun oval(color: Int) = android.graphics.drawable.GradientDrawable().apply {
+        shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color)
     }
     private fun ok(i: Inst) = linkRx.matches(i.link.trim()) && i.msgs.lines().any { it.isNotBlank() }
 
@@ -62,34 +72,63 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(BG)
         }
         root.addView(TextView(this).apply {
-            text = "VortexXhub"; setTextColor(TXT); textSize = 26f
+            text = "VortexXhub"; setTextColor(TXT); textSize = 24f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(this).apply {
             text = "Discord auto-sender for rooted Android"; setTextColor(MUTED); textSize = 13f
-            setPadding(0, dp(2), 0, dp(16))
+            setPadding(0, dp(2), 0, dp(14))
         })
 
-        val st = card("STATUS")
-        rootText = TextView(this).apply {
-            text = "Root: checking..."; setTextColor(MUTED); textSize = 15f; setPadding(0, dp(8), 0, 0)
+        val st = card()
+        st.setOnClickListener { checkRoot() }
+        val stRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
+        rootDot = android.view.View(this).apply {
+            background = oval(MUTED)
+            layoutParams = LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(14) }
+        }
+        val stCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        stCol.addView(TextView(this).apply {
+            text = "Root access"; setTextColor(TXT); textSize = 16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        rootText = TextView(this).apply { text = "Checking root..."; setTextColor(MUTED); textSize = 13f }
+        stCol.addView(rootText)
         stateText = TextView(this).apply {
-            text = "State: Idle"; setTextColor(MUTED); textSize = 15f; setPadding(0, dp(4), 0, 0)
+            text = "Idle"; setTextColor(MUTED); textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = rounded(PILL, 20); setPadding(dp(12), dp(6), dp(12), dp(6))
         }
-        st.addView(rootText); st.addView(stateText)
-        st.addView(btn("Check root", FIELD, ACCENT) { checkRoot() })
+        stRow.addView(rootDot); stRow.addView(stCol); stRow.addView(stateText)
+        st.addView(stRow)
 
+        val hdr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(6), dp(2), dp(2))
+        }
+        hdr.addView(TextView(this).apply {
+            text = "Instances"; setTextColor(TXT); textSize = 22f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        activeText = TextView(this).apply { text = "0 active"; setTextColor(MUTED); textSize = 14f }
+        hdr.addView(activeText)
+        root.addView(hdr)
         root.addView(TextView(this).apply {
-            text = "INSTANCES  (top = highest priority)"; setTextColor(ACCENT); textSize = 12f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD; letterSpacing = 0.08f
-            setPadding(dp(4), dp(4), 0, dp(8))
+            text = "Top of the list goes first when two are due."; setTextColor(MUTED); textSize = 13f
+            setPadding(dp(2), 0, 0, dp(12))
         })
         listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(listBox)
-        root.addView(btn("+ Add instance", FIELD, ACCENT) {
+        root.addView(btn("+ Add instance", ACCENT, TXT) {
             edit(Inst(System.currentTimeMillis(), "Instance ${list.size + 1}", "", "", null, 1, false, true), true)
         })
+        (root.getChildAt(root.childCount - 1).layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(16)
 
         val opt = card("OPTIONS")
         closeBox = CheckBox(this).apply {
@@ -98,7 +137,7 @@ class MainActivity : AppCompatActivity() {
         }
         opt.addView(closeBox)
 
-        startBtn = btn("Start", ACCENT, TXT) { toggleRun() }
+        startBtn = btn("Start", GREEN, DARKTXT) { toggleRun() }
         startBtn.textSize = 16f
         startBtn.layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(4) }
         root.addView(startBtn)
@@ -113,15 +152,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- UI helpers ----------
-    private fun card(title: String): LinearLayout {
+    private fun card(title: String? = null): LinearLayout {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            background = rounded(CARD, 16)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(CARD, 18, BORDER)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
         }
-        c.addView(TextView(this).apply {
-            text = title; setTextColor(ACCENT); textSize = 12f
+        if (title != null) c.addView(TextView(this).apply {
+            text = title; setTextColor(MUTED); textSize = 12f
             typeface = android.graphics.Typeface.DEFAULT_BOLD; letterSpacing = 0.08f
         })
         root.addView(c)
@@ -129,47 +168,79 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun btn(caption: String, bg: Int, fg: Int, onClick: () -> Unit) = Button(this).apply {
-        this.text = caption; isAllCaps = false; setTextColor(fg)
+        this.text = caption; isAllCaps = false; setTextColor(fg); textSize = 16f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
-        background = rounded(bg, 12)
-        layoutParams = LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) }
+        background = rounded(bg, 14)
+        layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(6) }
         setOnClickListener { onClick() }
     }
 
-    private fun small(caption: String, onClick: () -> Unit) = Button(this).apply {
-        this.text = caption; isAllCaps = false; setTextColor(TXT); textSize = 13f
-        background = rounded(FIELD, 10)
-        layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(6) }
+    private fun outline(caption: String, onClick: () -> Unit) = Button(this).apply {
+        this.text = caption; isAllCaps = false; setTextColor(TXT); textSize = 14f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        background = rounded(CARD, 12, BORDER)
+        minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+        setPadding(dp(18), 0, dp(18), 0)
+        layoutParams = LinearLayout.LayoutParams(-2, dp(42)).apply { marginEnd = dp(8) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun textBtn(caption: String, color: Int, onClick: () -> Unit) = Button(this).apply {
+        this.text = caption; isAllCaps = false; setTextColor(color); textSize = 14f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setBackgroundColor(0)
+        minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+        setPadding(dp(12), 0, dp(12), 0)
+        layoutParams = LinearLayout.LayoutParams(-2, dp(42))
         setOnClickListener { onClick() }
     }
 
     private fun styleStart(running: Boolean) = runOnUiThread {
         startBtn.text = if (running) "Stop" else "Start"
-        startBtn.background = rounded(if (running) RED else ACCENT, 12)
+        startBtn.setTextColor(if (running) TXT else DARKTXT)
+        startBtn.background = rounded(if (running) RED else GREEN, 14)
     }
 
     // ---------- instance list ----------
     private fun render() {
         listBox.removeAllViews()
+        activeText.text = "${list.count { it.enabled && ok(it) }} active"
         if (list.isEmpty()) listBox.addView(TextView(this).apply {
             text = "No instances yet. Tap + Add instance."; setTextColor(MUTED)
-            setPadding(dp(4), dp(4), dp(4), dp(8))
+            setPadding(dp(4), dp(4), dp(4), dp(14))
         })
+        fun line(t: String) = TextView(this).apply {
+            text = t; setTextColor(MUTED); textSize = 14f; setPadding(0, dp(8), 0, 0)
+        }
         list.forEachIndexed { i, ins ->
+            val valid = ok(ins)
             val c = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = rounded(CARD, 16)
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+                setPadding(dp(16), dp(16), dp(16), dp(14))
+                background = rounded(CARD, 18, BORDER)
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
             }
             val top = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             }
             top.addView(TextView(this).apply {
-                text = "#${i + 1}  ${ins.name}"; setTextColor(TXT); textSize = 16f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                text = "${i + 1}"; gravity = Gravity.CENTER; setTextColor(TXT); textSize = 16f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD; background = oval(FIELD)
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) }
             })
+            val names = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            names.addView(TextView(this).apply {
+                text = ins.name; setTextColor(TXT); textSize = 18f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            })
+            names.addView(TextView(this).apply {
+                text = "Channel " + ins.link.trim().substringAfterLast('/').ifBlank { "not set" }
+                setTextColor(MUTED); textSize = 13f
+            })
+            top.addView(names)
             top.addView(Switch(this).apply {
                 isChecked = ins.enabled
                 setOnCheckedChangeListener { _, on ->
@@ -177,23 +248,31 @@ class MainActivity : AppCompatActivity() {
                 }
             })
             c.addView(top)
-            val n = ins.msgs.lines().count { it.isNotBlank() }
-            val warn = if (ok(ins)) "" else "\nNeeds a valid link and a message"
+
             c.addView(TextView(this).apply {
-                text = "$n msg  |  every ${ins.gap ?: "60-75"}s  |  " +
-                    (if (ins.forever) "forever" else "${ins.loops}x") + warn
-                setTextColor(if (ok(ins)) MUTED else RED); textSize = 13f
-                setPadding(0, dp(4), 0, dp(8))
+                text = when { !valid -> "Needs a valid link and a message"; ins.enabled -> "Enabled"; else -> "Saved, disabled" }
+                setTextColor(if (!valid) RED else if (ins.enabled) GREEN else MUTED)
+                textSize = 12f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+                background = rounded(PILL, 20); setPadding(dp(14), dp(7), dp(14), dp(7))
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) }
             })
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(small("Up") { move(i, -1) })
-            row.addView(small("Down") { move(i, 1) })
-            row.addView(small("Edit") { edit(ins, false) })
-            row.addView(small("Delete") {
+            c.addView(line("Messages: ${ins.msgs.lines().count { it.isNotBlank() }}"))
+            c.addView(line("Sends every " + (ins.gap?.let { "${it}s" } ?: "60-75s (random)")))
+            c.addView(line("Repeats: " + (if (ins.forever) "forever" else "${ins.loops}x")))
+
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }
+            }
+            row.addView(outline("Edit") { edit(ins, false) })
+            row.addView(textBtn("Delete", RED) {
                 AlertDialog.Builder(this).setTitle("Delete ${ins.name}?")
                     .setPositiveButton("Delete") { _, _ -> update(list.filter { it.id != ins.id }) }
                     .setNegativeButton("Cancel", null).show()
             })
+            row.addView(android.view.View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+            row.addView(outline("\u25B2") { move(i, -1) })
+            row.addView(outline("\u25BC") { move(i, 1) })
             c.addView(row)
             listBox.addView(c)
         }
@@ -354,12 +433,12 @@ class MainActivity : AppCompatActivity() {
     private fun say(t: String) = runOnUiThread { status.text = t }
 
     private fun setState(running: Boolean) = runOnUiThread {
-        stateText.text = if (running) "State: RUNNING" else "State: Idle"
+        stateText.text = if (running) "Running" else "Idle"
         stateText.setTextColor(if (running) GREEN else MUTED)
     }
 
     private fun checkRoot() {
-        runOnUiThread { rootText.text = "Root: checking..."; rootText.setTextColor(MUTED) }
+        runOnUiThread { rootText.text = "Checking root..."; rootDot.background = oval(MUTED) }
         Thread {
             val ok = try {
                 val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
@@ -368,8 +447,9 @@ class MainActivity : AppCompatActivity() {
                 out.contains("uid=0")
             } catch (e: Exception) { false }
             runOnUiThread {
-                rootText.text = if (ok) "Root: GRANTED (on)" else "Root: NOT available (off or denied)"
-                rootText.setTextColor(if (ok) GREEN else RED)
+                rootText.text = if (ok) "Root access is ready. Instances can run in the background."
+                    else "Root not available. Turn on root, then tap here to retry."
+                rootDot.background = oval(if (ok) GREEN else RED)
             }
         }.start()
     }

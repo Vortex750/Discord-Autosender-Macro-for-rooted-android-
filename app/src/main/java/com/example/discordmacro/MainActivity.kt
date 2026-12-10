@@ -96,12 +96,11 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(22))
         }
-        val mark = TextView(this).apply {
-            text = "V"; gravity = Gravity.CENTER
-            setTextColor(TXT); textSize = 22f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            background = rounded(ACCENT, 15)
+        val mark = ImageView(this).apply {
+            setImageResource(R.drawable.vortexxauto_logo)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
+            contentDescription = "VortexXAuto logo"
         }
         brand.addView(mark)
         val brandCopy = LinearLayout(this).apply {
@@ -269,15 +268,31 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(20), dp(28), dp(16), dp(20))
             background = rounded(CARD, 22, BORDER)
         }
-        panel.addView(TextView(this).apply {
-            text = "VortexXAuto"; setTextColor(TXT); textSize = 21f
+        val drawerBrand = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(22))
+        }
+        drawerBrand.addView(ImageView(this).apply {
+            setImageResource(R.drawable.vortexxauto_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
+            contentDescription = "VortexXAuto logo"
+        })
+        val drawerBrandCopy = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        drawerBrandCopy.addView(TextView(this).apply {
+            text = "VortexXAuto"; setTextColor(TXT); textSize = 19f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
-        panel.addView(TextView(this).apply {
-            text = "DISCORD AUTOMATION"; setTextColor(MUTED); textSize = 10f
+        drawerBrandCopy.addView(TextView(this).apply {
+            text = "DISCORD AUTOMATION"; setTextColor(MUTED); textSize = 9f
             letterSpacing = 0.14f
-            setPadding(0, dp(3), 0, dp(22))
+            setPadding(0, dp(3), 0, 0)
         })
+        drawerBrand.addView(drawerBrandCopy)
+        panel.addView(drawerBrand)
         var drawer: android.widget.PopupWindow? = null
         fun item(label: String, icon: String, selected: Boolean = false, action: () -> Unit) {
             val row = LinearLayout(this).apply {
@@ -304,7 +319,7 @@ class MainActivity : AppCompatActivity() {
             panel.addView(row)
         }
         item("Home", "⌂", true) { }
-        item("Setup", "⚙") { openSetup() }
+        item("Setup", "☷") { openSetup() }
         item("Logs", "▤") { openLogs() }
         item("Settings", "⚙") { openSettings() }
         val separator = android.view.View(this).apply {

@@ -261,25 +261,67 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openLogs() {
-        val raw = prefs().getString("activity_logs", "[]") ?: "[]"
-        val entries = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        val entries = try { JSONArray(prefs().getString("activity_logs", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val all = (0 until entries.length()).mapNotNull { entries.optJSONObject(it) }.reversed()
+        val successCount = all.count { it.optString("level") == "SUCCESS" }
+        val errorCount = all.count { it.optString("level") == "ERROR" }
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (entries.length() == 0) body.addView(TextView(this).apply {
-            text = "No activity yet. Automation events will appear here."
-            setTextColor(MUTED); textSize = 14f; setPadding(0, dp(12), 0, dp(8))
-        }) else {
-            for (i in entries.length() - 1 downTo 0) {
-                val item = entries.optJSONObject(i) ?: continue
-                body.addView(TextView(this).apply {
-                    text = item.optString("time") + "\n" + item.optString("message")
-                    setTextColor(TXT); textSize = 13f; setPadding(dp(2), dp(10), dp(2), dp(10))
+        body.addView(TextView(this).apply {
+            text = " $successCount successful     •     $errorCount issues     •     ${all.size} total"
+            setTextColor(MUTED); textSize = 12f; setPadding(0, dp(10), 0, dp(12))
+        })
+        val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(filters); body.addView(rows)
+        var selected = "ALL"
+        fun renderHistory() {
+            rows.removeAllViews()
+            val shown = all.filter { selected == "ALL" || it.optString("level", "INFO") == selected }
+            if (shown.isEmpty()) rows.addView(TextView(this).apply {
+                text = if (all.isEmpty()) "No activity yet. Run an instance to see its history here."
+                    else "No ${selected.lowercase()} events recorded."
+                setTextColor(MUTED); textSize = 14f; setPadding(0, dp(18), 0, dp(12))
+            })
+            shown.forEach { item ->
+                val level = item.optString("level", "INFO")
+                val tint = when (level) { "SUCCESS" -> GREEN; "ERROR" -> RED; else -> ACCENT }
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = rounded(CARD, 12, BORDER)
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                }
+                val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                top.addView(TextView(this).apply {
+                    text = level; setTextColor(tint); textSize = 11f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                top.addView(TextView(this).apply {
+                    text = item.optString("time"); setTextColor(MUTED); textSize = 10f
                 })
-                body.addView(android.view.View(this).apply { setBackgroundColor(BORDER); layoutParams = LinearLayout.LayoutParams(-1, dp(1)) })
+                card.addView(top)
+                val instance = item.optString("instance")
+                if (instance.isNotBlank()) card.addView(TextView(this).apply {
+                    text = instance; setTextColor(ACCENT); textSize = 12f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(5), 0, dp(2))
+                })
+                card.addView(TextView(this).apply {
+                    text = item.optString("message"); setTextColor(TXT); textSize = 13f
+                    setPadding(0, dp(3), 0, 0)
+                })
+                rows.addView(card)
             }
         }
-        styledDialog("Activity logs", body, "Clear logs", RED) {
+        listOf("ALL", "SUCCESS", "ERROR", "INFO").forEach { key ->
+            filters.addView(outline(if (key == "ALL") "All" else key.lowercase().replaceFirstChar { it.uppercase() }) {
+                selected = key; renderHistory()
+            })
+        }
+        renderHistory()
+        styledDialog("Automation history", body, "Clear history", RED) {
             prefs().edit().putString("activity_logs", "[]").apply()
-            say("Activity logs cleared.")
+            say("Activity history cleared.")
         }
     }
 
@@ -646,7 +688,7 @@ class MainActivity : AppCompatActivity() {
                     val msgs = parseMsgs(ready)
                     val link = ready.link.trim()
                     if (link != cur) {
-                        say("Opening ${ready.name}...")
+                        say("Opening ${ready.name}...", ready.name, "INFO")
                         su("am start -a android.intent.action.VIEW -d ${q(link)} com.discord")
                         Thread.sleep(2500)
                         var box: Pair<Int, Int>? = null
@@ -656,7 +698,7 @@ class MainActivity : AppCompatActivity() {
                             if (box == null) Thread.sleep(500)
                         }
                         if (box == null) {
-                            say("Couldn't find the message box for ${ready.name}. Retrying soon.")
+                            say("Couldn't find the message box. Retrying soon.", ready.name, "ERROR")
                             due[ready.id] = System.currentTimeMillis() + 30_000
                             continue
                         }
@@ -668,11 +710,11 @@ class MainActivity : AppCompatActivity() {
                     typeMessage(msgs[i])
                     Thread.sleep(500)
                     if (send == null) send = findSend(dumpUi())
-                    if (send == null) { say("Couldn't find the send button."); return@Thread }
+                    if (send == null) { say("Couldn't find the send button.", ready.name, "ERROR"); return@Thread }
                     su("input tap ${send.first} ${send.second}")
                     sent++
                     vibrateIfEnabled()
-                    say("Sent $sent. Last: ${ready.name}")
+                    say("Sent $sent messages. Last send completed.", ready.name, "SUCCESS")
                     var ni = i + 1
                     if (ni >= msgs.size) {
                         ni = 0
@@ -696,11 +738,18 @@ class MainActivity : AppCompatActivity() {
         }.also { it.start() }
     }
 
-    private fun say(t: String) {
+    private fun say(t: String, instanceName: String? = null, eventLevel: String? = null) {
         try {
             val a = JSONArray(prefs().getString("activity_logs", "[]") ?: "[]")
             val stamp = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-            a.put(JSONObject().put("time", stamp).put("message", t))
+            val level = eventLevel ?: when {
+                t.startsWith("Sent ") || t.startsWith("Done.") -> "SUCCESS"
+                t.startsWith("Error:") || t.startsWith("Couldn't") || t.startsWith("Could not") -> "ERROR"
+                else -> "INFO"
+            }
+            val entry = JSONObject().put("time", stamp).put("message", t).put("level", level)
+            if (!instanceName.isNullOrBlank()) entry.put("instance", instanceName)
+            a.put(entry)
             while (a.length() > 100) a.remove(0)
             prefs().edit().putString("activity_logs", a.toString()).apply()
         } catch (_: Exception) {}

@@ -245,6 +245,11 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(4), dp(12), dp(4), 0)
         }
         root.addView(status)
+        val extra = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }
+        extra.addView(outline("Activity logs") { openLogs() })
+        extra.addView(outline("Setup") { openSetup() })
+        extra.addView(outline("About") { openAbout() })
+        root.addView(extra)
 
         setContentView(ScrollView(this).apply {
             setBackgroundColor(BG)
@@ -253,6 +258,51 @@ class MainActivity : AppCompatActivity() {
         })
         render()
         checkRoot()
+    }
+
+    private fun openLogs() {
+        val raw = prefs().getString("activity_logs", "[]") ?: "[]"
+        val entries = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (entries.length() == 0) body.addView(TextView(this).apply {
+            text = "No activity yet. Automation events will appear here."
+            setTextColor(MUTED); textSize = 14f; setPadding(0, dp(12), 0, dp(8))
+        }) else {
+            for (i in entries.length() - 1 downTo 0) {
+                val item = entries.optJSONObject(i) ?: continue
+                body.addView(TextView(this).apply {
+                    text = item.optString("time") + "\n" + item.optString("message")
+                    setTextColor(TXT); textSize = 13f; setPadding(dp(2), dp(10), dp(2), dp(10))
+                })
+                body.addView(android.view.View(this).apply { setBackgroundColor(BORDER); layoutParams = LinearLayout.LayoutParams(-1, dp(1)) })
+            }
+        }
+        styledDialog("Activity logs", body, "Clear logs", RED) {
+            prefs().edit().putString("activity_logs", "[]").apply()
+            say("Activity logs cleared.")
+        }
+    }
+
+    private fun openSetup() {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(TextView(this).apply {
+            text = "VortexXAuto uses Android root access (su) to open Discord, inspect its interface, and enter messages.\n\n1. Install a rooted Android environment (such as Magisk or KernelSU).\n2. Grant VortexXAuto root access when prompted.\n3. Install Discord and sign in normally.\n4. Add a valid channel link and message, then test with a single instance.\n\nNo Android Accessibility Service is currently required by this app."
+            setTextColor(TXT); textSize = 14f; setPadding(0, dp(12), 0, dp(8))
+        })
+        body.addView(outline("Check root access") { checkRoot() })
+        styledDialog("Root & setup", body, "Got it", ACCENT) {}
+    }
+
+    private fun openAbout() {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(TextView(this).apply {
+            text = "VortexXAuto\nDiscord automation for rooted Android\n\nVersion 1.0\nDeveloped under VortexXhub\n\nPublic source code and APK releases are available on GitHub."
+            setTextColor(TXT); textSize = 14f; setPadding(0, dp(12), 0, dp(14))
+        })
+        body.addView(outline("Open GitHub repository") {
+            try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Vortex750/Discord-Autosender-Macro-for-rooted-android-"))) } catch (_: Exception) {}
+        })
+        styledDialog("About VortexXAuto", body, "Close", ACCENT) {}
     }
 
     private fun openSettings() {
@@ -646,7 +696,16 @@ class MainActivity : AppCompatActivity() {
         }.also { it.start() }
     }
 
-    private fun say(t: String) = runOnUiThread { status.text = t }
+    private fun say(t: String) {
+        try {
+            val a = JSONArray(prefs().getString("activity_logs", "[]") ?: "[]")
+            val stamp = java.text.SimpleDateFormat("dd MMM yyyy, HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+            a.put(JSONObject().put("time", stamp).put("message", t))
+            while (a.length() > 100) a.remove(0)
+            prefs().edit().putString("activity_logs", a.toString()).apply()
+        } catch (_: Exception) {}
+        runOnUiThread { status.text = t }
+    }
 
     private fun setState(running: Boolean) = runOnUiThread {
         stateText.text = if (running) "Running" else "Idle"

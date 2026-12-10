@@ -1,4 +1,8 @@
-# VortexXhub
+# VortexXAuto
+
+<p align="center">
+  <img src="assets/vortexxauto-icon.svg" width="180" alt="VortexXAuto premium VX app icon">
+</p>
 
 A small Android app that posts messages in Discord channels for you, on a timer. You make an instance for each channel, give it messages and a delay, and press Start. It can close Discord when everything is done.
 
@@ -56,10 +60,3 @@ The run ends when every turned-on instance has finished, or when you turn them a
 ## Please read
 
 Most servers have rules about how often you can post, and many have slowmode. Posting faster than that can get you muted or banned, and it's your account. Check the rules and set your delay to match. Automating a user account may also go against Discord's terms, so use it at your own risk.
-
-## Change the name or icon
-
-- **Name:** edit `app/src/main/res/values/strings.xml`
-- **Icon:** add your image under `app/src/main/res/` as the launcher icon and point to it in `AndroidManifest.xml`
-
-Every change rebuilds the APK on its own.

@@ -117,7 +117,15 @@ class MainActivity : AppCompatActivity() {
             letterSpacing = 0.16f
         })
         brand.addView(brandCopy)
-        brand.addView(outline("Settings") { openSettings() })
+        val menuButton = TextView(this).apply {
+            text = "☰"; gravity = Gravity.CENTER
+            setTextColor(TXT); textSize = 24f
+            background = rounded(CARD, 12, BORDER)
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) }
+            contentDescription = "Open navigation menu"
+            setOnClickListener { showNavigationDrawer() }
+        }
+        brand.addView(menuButton)
         brand.addView(TextView(this).apply {
             text = "ROOT MODE"; setTextColor(0xFFB7C5FF.toInt()); textSize = 10f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -246,12 +254,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(4), dp(12), dp(4), 0)
         }
         root.addView(status)
-        val extra = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }
-        extra.addView(outline("Activity logs") { openLogs() })
-        extra.addView(outline("Setup") { openSetup() })
-        extra.addView(outline("About") { openAbout() })
-        root.addView(extra)
-
         setContentView(ScrollView(this).apply {
             setBackgroundColor(BG)
             isFillViewport = true
@@ -259,6 +261,73 @@ class MainActivity : AppCompatActivity() {
         })
         render()
         checkRoot()
+    }
+
+    private fun showNavigationDrawer() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(16), dp(20))
+            background = rounded(CARD, 22, BORDER)
+        }
+        panel.addView(TextView(this).apply {
+            text = "VortexXAuto"; setTextColor(TXT); textSize = 21f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        panel.addView(TextView(this).apply {
+            text = "DISCORD AUTOMATION"; setTextColor(MUTED); textSize = 10f
+            letterSpacing = 0.14f
+            setPadding(0, dp(3), 0, dp(22))
+        })
+        var drawer: android.widget.PopupWindow? = null
+        fun item(label: String, icon: String, selected: Boolean = false, action: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), 0, dp(12), 0)
+                background = rounded(if (selected) 0xFF202B49.toInt() else CARD, 13)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply {
+                    bottomMargin = dp(7)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { drawer?.dismiss(); action() }
+            }
+            row.addView(TextView(this).apply {
+                text = icon; setTextColor(if (selected) 0xFFB7C5FF.toInt() else MUTED)
+                textSize = 18f
+                layoutParams = LinearLayout.LayoutParams(dp(34), -2)
+            })
+            row.addView(TextView(this).apply {
+                text = label; setTextColor(TXT); textSize = 15f
+                typeface = if (selected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+            })
+            panel.addView(row)
+        }
+        item("Home", "⌂", true) { }
+        item("Setup", "⚙") { openSetup() }
+        item("Logs", "▤") { openLogs() }
+        item("Settings", "⚙") { openSettings() }
+        val separator = android.view.View(this).apply {
+            setBackgroundColor(BORDER)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+                topMargin = dp(10); bottomMargin = dp(12)
+            }
+        }
+        panel.addView(separator)
+        item("About", "ⓘ") { openAbout() }
+        panel.addView(TextView(this).apply {
+            text = "VortexXAuto • Premium"; setTextColor(MUTED); textSize = 11f
+            setPadding(dp(4), dp(18), 0, 0)
+        })
+        drawer = android.widget.PopupWindow(
+            panel, dp(286), -1, true
+        ).apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            elevation = dp(18).toFloat()
+            isOutsideTouchable = true
+            animationStyle = android.R.style.Animation_Dialog
+        }
+        drawer?.showAtLocation(root, Gravity.START or Gravity.TOP, dp(10), dp(8))
     }
 
     private fun openLogs() {

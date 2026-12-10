@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private val DARKTXT = 0xFF04210F.toInt()
     private val linkRx = Regex("""https://(www\.)?discord(app)?\.com/channels/(@me|\d+)/\d+""")
 
+    private fun prefs() = getSharedPreferences("vx", Context.MODE_PRIVATE)
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun rounded(color: Int, r: Int, stroke: Int = 0) =
         android.graphics.drawable.GradientDrawable().apply {
@@ -116,6 +117,7 @@ class MainActivity : AppCompatActivity() {
             letterSpacing = 0.16f
         })
         brand.addView(brandCopy)
+        brand.addView(outline("Settings") { openSettings() })
         brand.addView(TextView(this).apply {
             text = "ROOT MODE"; setTextColor(0xFFB7C5FF.toInt()); textSize = 10f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -227,9 +229,10 @@ class MainActivity : AppCompatActivity() {
 
         val opt = card("RUN OPTIONS")
         closeBox = CheckBox(this).apply {
-            text = "Close Discord when everything is done"; isChecked = true; setTextColor(TXT)
+            text = "Close Discord when everything is done"; isChecked = prefs().getBoolean("close_discord", true); setTextColor(TXT)
             textSize = 13f
             buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            setOnCheckedChangeListener { _, checked -> prefs().edit().putBoolean("close_discord", checked).apply() }
         }
         opt.addView(closeBox)
 
@@ -250,6 +253,55 @@ class MainActivity : AppCompatActivity() {
         })
         render()
         checkRoot()
+    }
+
+    private fun openSettings() {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(TextView(this).apply {
+            text = "Default interval between messages (seconds)"; setTextColor(MUTED)
+            textSize = 13f; setPadding(dp(2), dp(14), 0, dp(6))
+        })
+        val delay = EditText(this).apply {
+            hint = "60"; setText(prefs().getInt("default_gap", 60).toString())
+            setTextColor(TXT); setHintTextColor(MUTED); textSize = 15f
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            background = rounded(FIELD, 12, BORDER); setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        body.addView(delay)
+        body.addView(TextView(this).apply {
+            text = "Used only when an instance has no custom interval. Minimum 10 seconds."
+            setTextColor(MUTED); textSize = 12f; setPadding(dp(2), dp(6), 0, dp(8))
+        })
+        val close = CheckBox(this).apply {
+            text = "Close Discord when automation finishes"
+            isChecked = prefs().getBoolean("close_discord", true); setTextColor(TXT)
+            buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+        }
+        val vibrate = CheckBox(this).apply {
+            text = "Vibrate after each successful send"
+            isChecked = prefs().getBoolean("vibrate", false); setTextColor(TXT)
+            buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            setPadding(0, dp(8), 0, 0)
+        }
+        body.addView(close); body.addView(vibrate)
+        styledDialog("VortexXAuto settings", body, "Save settings", ACCENT) {
+            val seconds = (delay.text.toString().toIntOrNull() ?: 60).coerceIn(10, 3600)
+            prefs().edit().putInt("default_gap", seconds)
+                .putBoolean("close_discord", close.isChecked)
+                .putBoolean("vibrate", vibrate.isChecked).apply()
+            closeBox.isChecked = close.isChecked
+            say("Settings saved.")
+        }
+    }
+
+    private fun vibrateIfEnabled() {
+        if (!prefs().getBoolean("vibrate", false)) return
+        try {
+            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+            if (android.os.Build.VERSION.SDK_INT >= 26)
+                vibrator.vibrate(android.os.VibrationEffect.createOneShot(70, 80))
+            else @Suppress("DEPRECATION") vibrator.vibrate(70)
+        } catch (_: Exception) {}
     }
 
     // ---------- UI helpers ----------
@@ -497,11 +549,11 @@ class MainActivity : AppCompatActivity() {
                 .put("msgs", it.msgs).put("gap", it.gap ?: -1).put("loops", it.loops)
                 .put("forever", it.forever).put("enabled", it.enabled).put("one", it.one))
         }
-        getSharedPreferences("vx", Context.MODE_PRIVATE).edit().putString("list", a.toString()).apply()
+        prefs().edit().putString("list", a.toString()).apply()
     }
 
     private fun load() {
-        val raw = getSharedPreferences("vx", Context.MODE_PRIVATE).getString("list", null) ?: return
+        val raw = prefs().getString("list", null) ?: return
         try {
             val a = JSONArray(raw)
             list = (0 until a.length()).map { k ->
@@ -569,6 +621,7 @@ class MainActivity : AppCompatActivity() {
                     if (send == null) { say("Couldn't find the send button."); return@Thread }
                     su("input tap ${send.first} ${send.second}")
                     sent++
+                    vibrateIfEnabled()
                     say("Sent $sent. Last: ${ready.name}")
                     var ni = i + 1
                     if (ni >= msgs.size) {
@@ -578,7 +631,7 @@ class MainActivity : AppCompatActivity() {
                         if (!ready.forever && r >= ready.loops) done.add(ready.id)
                     }
                     idx[ready.id] = ni
-                    due[ready.id] = System.currentTimeMillis() + (ready.gap ?: (60..75).random()) * 1000L
+                    due[ready.id] = System.currentTimeMillis() + (ready.gap ?: prefs().getInt("default_gap", 60)) * 1000L
                 }
                 say("Done. All instances finished or turned off.")
             } catch (e: InterruptedException) {

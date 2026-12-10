@@ -28,16 +28,13 @@ Every turned-on instance runs on its own timer. If two are due at the same momen
 - The real Discord app (`com.discord`), already logged in
 - Keep the screen on and unlocked while it runs
 
-## Get the APK
+## Download VortexXAuto
 
-You don't need Android Studio. GitHub builds it.
+<a href="https://github.com/Vortex750/Discord-Autosender-Macro-for-rooted-android-/releases/latest/download/VortexXAuto.apk"><img src="https://img.shields.io/badge/Download-VortexXAuto.apk-7c3aed?style=for-the-badge&logo=android&logoColor=white" alt="Download VortexXAuto APK"></a>
 
-1. Open the **Actions** tab on this repo.
-2. Open the latest **Build APK** run (green check).
-3. Scroll to **Artifacts** and download **VortexXAuto-apk**.
-4. Unzip it. Install `VortexXAuto.apk` on your device.
+**[Click here to download the latest APK directly](https://github.com/Vortex750/Discord-Autosender-Macro-for-rooted-android-/releases/latest/download/VortexXAuto.apk).**
 
-If no run shows up, click **Build APK**, then **Run workflow**.
+Install it on a rooted Android device. This app requires root access; it will not work on a normal, non-rooted phone.
 
 ## How to use it
 

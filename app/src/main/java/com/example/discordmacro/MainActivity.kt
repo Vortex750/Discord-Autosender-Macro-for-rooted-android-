@@ -266,9 +266,10 @@ class MainActivity : AppCompatActivity() {
             }
             row.addView(outline("Edit") { edit(ins, false) })
             row.addView(textBtn("Delete", RED) {
-                AlertDialog.Builder(this).setTitle("Delete ${ins.name}?")
-                    .setPositiveButton("Delete") { _, _ -> update(list.filter { it.id != ins.id }) }
-                    .setNegativeButton("Cancel", null).show()
+                styledDialog("Delete ${ins.name}?", TextView(this).apply {
+                    text = "This can't be undone."; setTextColor(MUTED); textSize = 14f
+                    setPadding(0, dp(8), 0, 0)
+                }, "Delete", RED) { update(list.filter { it.id != ins.id }) }
             })
             row.addView(android.view.View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
             row.addView(outline("\u25B2") { move(i, -1) })
@@ -291,39 +292,90 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun edit(ins: Inst, isNew: Boolean) {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8))
-        }
-        fun f(hint: String, v: String, number: Boolean = false, lines: Int = 1): EditText {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun f(label: String, hint: String, v: String, number: Boolean = false, lines: Int = 1): EditText {
+            body.addView(TextView(this).apply {
+                text = label; setTextColor(MUTED); textSize = 13f; setPadding(dp(2), dp(14), 0, dp(6))
+            })
             val e = EditText(this).apply {
-                this.hint = hint; setText(v)
+                this.hint = hint; setHintTextColor(0xFF5E6A82.toInt()); setText(v)
+                setTextColor(TXT); textSize = 15f
+                background = rounded(FIELD, 12, BORDER)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
                 if (number) inputType = android.text.InputType.TYPE_CLASS_NUMBER
                 if (lines > 1) { minLines = lines; gravity = Gravity.TOP }
             }
-            box.addView(e); return e
+            body.addView(e)
+            return e
         }
-        val name = f("Name", ins.name)
-        val link = f("Channel link (long-press channel > Copy Link)", ins.link)
-        val msgs = f("Messages, one per line", ins.msgs, lines = 4)
-        val gap = f("Seconds between messages (min 10). Empty = random 60-75s", ins.gap?.toString() ?: "", number = true)
-        val loops = f("Times through the list", ins.loops.toString(), number = true)
-        val forever = CheckBox(this).apply { text = "Repeat forever"; isChecked = ins.forever }
-        box.addView(forever)
-        AlertDialog.Builder(this)
-            .setTitle(if (isNew) "New instance" else "Edit instance")
-            .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Save") { _, _ ->
-                val u = ins.copy(
-                    name = name.text.toString().ifBlank { ins.name },
-                    link = link.text.toString().trim(),
-                    msgs = msgs.text.toString(),
-                    gap = gap.text.toString().toIntOrNull()?.coerceAtLeast(10),
-                    loops = (loops.text.toString().toIntOrNull() ?: 1).coerceAtLeast(1),
-                    forever = forever.isChecked
-                )
-                update(if (isNew) list + u else list.map { if (it.id == ins.id) u else it })
-            }
-            .setNegativeButton("Cancel", null).show()
+        val name = f("Name", "Instance name", ins.name)
+        val link = f("Channel link", "https://discord.com/channels/...", ins.link)
+        val msgs = f("Messages (one per line)", "hey\nsecond message", ins.msgs, lines = 4)
+        val gap = f("Seconds between messages (minimum 10)", "Empty = random 60-75s",
+            ins.gap?.toString() ?: "", number = true)
+        val loops = f("Times through the list", "e.g. 1", ins.loops.toString(), number = true)
+        val forever = CheckBox(this).apply {
+            text = "Repeat forever"; isChecked = ins.forever; setTextColor(TXT)
+            buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            setPadding(dp(4), dp(12), 0, dp(4))
+        }
+        body.addView(forever)
+        styledDialog(if (isNew) "New instance" else "Edit instance", body, "Save", ACCENT) {
+            val u = ins.copy(
+                name = name.text.toString().ifBlank { ins.name },
+                link = link.text.toString().trim(),
+                msgs = msgs.text.toString(),
+                gap = gap.text.toString().toIntOrNull()?.coerceAtLeast(10),
+                loops = (loops.text.toString().toIntOrNull() ?: 1).coerceAtLeast(1),
+                forever = forever.isChecked
+            )
+            update(if (isNew) list + u else list.map { if (it.id == ins.id) u else it })
+        }
+    }
+
+    private fun solid(caption: String, bg: Int, onClick: () -> Unit) = Button(this).apply {
+        this.text = caption; isAllCaps = false; setTextColor(TXT); textSize = 14f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        background = rounded(bg, 12)
+        minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+        setPadding(dp(24), 0, dp(24), 0)
+        layoutParams = LinearLayout.LayoutParams(-2, dp(42))
+        setOnClickListener { onClick() }
+    }
+
+    // One dark, rounded dialog used for the edit form and the delete confirmation.
+    private fun styledDialog(title: String, body: android.view.View, okLabel: String,
+                             okColor: Int, onOk: () -> Unit) {
+        var dlg: AlertDialog? = null
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(16))
+            background = rounded(CARD, 22, BORDER)
+        }
+        box.addView(TextView(this).apply {
+            text = title; setTextColor(TXT); textSize = 20f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        box.addView(body)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) }
+        }
+        row.addView(outline("Cancel") { dlg?.dismiss() })
+        row.addView(solid(okLabel, okColor) { dlg?.dismiss(); onOk() })
+        box.addView(row)
+
+        val d = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(box) }).create()
+        dlg = d
+        d.show()
+        d.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            setLayout((resources.displayMetrics.widthPixels * 0.92).toInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT)
+            clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
     }
 
     // ---------- saving ----------

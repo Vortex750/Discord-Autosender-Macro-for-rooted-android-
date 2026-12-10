@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val releaseVersionCode = providers.gradleProperty("VERSION_CODE").orElse("2").get().toInt()
+val releaseVersionName = providers.gradleProperty("VERSION_NAME").orElse("0.1.2").get()
+
 android {
     namespace = "com.example.discordmacro"
     compileSdk = 34
@@ -11,8 +14,8 @@ android {
         applicationId = "com.example.discordmacro"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = releaseVersionCode
+        versionName = releaseVersionName
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

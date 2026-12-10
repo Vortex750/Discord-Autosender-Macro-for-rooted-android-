@@ -34,8 +34,8 @@ You don't need Android Studio. GitHub builds it.
 
 1. Open the **Actions** tab on this repo.
 2. Open the latest **Build APK** run (green check).
-3. Scroll to **Artifacts** and download **VortexXhub-apk**.
-4. Unzip it. Install `app-debug.apk` on your device.
+3. Scroll to **Artifacts** and download **VortexXAuto-apk**.
+4. Unzip it. Install `VortexXAuto.apk` on your device.
 
 If no run shows up, click **Build APK**, then **Run workflow**.
 

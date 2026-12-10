@@ -19,7 +19,8 @@ class MainActivity : AppCompatActivity() {
 
     private data class Inst(
         val id: Long, val name: String, val link: String, val msgs: String,
-        val gap: Int?, val loops: Int, val forever: Boolean, val enabled: Boolean
+        val gap: Int?, val loops: Int, val forever: Boolean, val enabled: Boolean,
+        val one: Boolean = false
     )
     private data class Node(val cls: String, val desc: String, val pkg: String,
                             val clickable: Boolean, val cx: Int, val cy: Int)
@@ -58,6 +59,19 @@ class MainActivity : AppCompatActivity() {
     private fun oval(color: Int) = android.graphics.drawable.GradientDrawable().apply {
         shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color)
     }
+    // "One message" mode keeps the whole text (with line breaks) as a single message.
+    private fun parseMsgs(i: Inst): List<String> =
+        if (i.one) listOf(i.msgs.trim()).filter { it.isNotBlank() }
+        else i.msgs.lines().filter { it.isNotBlank() }
+
+    // Types one message. Line breaks are sent as the Enter key inside the message box.
+    private fun typeMessage(msg: String) {
+        msg.lines().forEachIndexed { k, ln ->
+            if (k > 0) su("input keyevent 66")
+            if (ln.isNotEmpty()) su("input text ${q(ln.replace(" ", "%s"))}")
+        }
+    }
+
     private fun ok(i: Inst) = linkRx.matches(i.link.trim()) && i.msgs.lines().any { it.isNotBlank() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -256,7 +270,7 @@ class MainActivity : AppCompatActivity() {
                 background = rounded(PILL, 20); setPadding(dp(14), dp(7), dp(14), dp(7))
                 layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) }
             })
-            c.addView(line("Messages: ${ins.msgs.lines().count { it.isNotBlank() }}"))
+            c.addView(line("Messages: ${parseMsgs(ins).size}" + if (ins.one) " (one multi-line message)" else ""))
             c.addView(line("Sends every " + (ins.gap?.let { "${it}s" } ?: "60-75s (random)")))
             c.addView(line("Repeats: " + (if (ins.forever) "forever" else "${ins.loops}x")))
 
@@ -311,6 +325,13 @@ class MainActivity : AppCompatActivity() {
         val name = f("Name", "Instance name", ins.name)
         val link = f("Channel link", "https://discord.com/channels/...", ins.link)
         val msgs = f("Messages (one per line)", "hey\nsecond message", ins.msgs, lines = 4)
+        val oneBox = CheckBox(this).apply {
+            text = "Send all of this as ONE message (keep line breaks)"
+            isChecked = ins.one; setTextColor(TXT)
+            buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            setPadding(dp(4), dp(10), 0, dp(2))
+        }
+        body.addView(oneBox)
         val gap = f("Seconds between messages (minimum 10)", "Empty = random 60-75s",
             ins.gap?.toString() ?: "", number = true)
         val loops = f("Times through the list", "e.g. 1", ins.loops.toString(), number = true)
@@ -327,7 +348,8 @@ class MainActivity : AppCompatActivity() {
                 msgs = msgs.text.toString(),
                 gap = gap.text.toString().toIntOrNull()?.coerceAtLeast(10),
                 loops = (loops.text.toString().toIntOrNull() ?: 1).coerceAtLeast(1),
-                forever = forever.isChecked
+                forever = forever.isChecked,
+                one = oneBox.isChecked
             )
             update(if (isNew) list + u else list.map { if (it.id == ins.id) u else it })
         }
@@ -384,7 +406,7 @@ class MainActivity : AppCompatActivity() {
         list.forEach {
             a.put(JSONObject().put("id", it.id).put("name", it.name).put("link", it.link)
                 .put("msgs", it.msgs).put("gap", it.gap ?: -1).put("loops", it.loops)
-                .put("forever", it.forever).put("enabled", it.enabled))
+                .put("forever", it.forever).put("enabled", it.enabled).put("one", it.one))
         }
         getSharedPreferences("vx", Context.MODE_PRIVATE).edit().putString("list", a.toString()).apply()
     }
@@ -397,7 +419,7 @@ class MainActivity : AppCompatActivity() {
                 val o = a.getJSONObject(k)
                 Inst(o.getLong("id"), o.getString("name"), o.getString("link"), o.getString("msgs"),
                     o.getInt("gap").takeIf { g -> g >= 0 }, o.getInt("loops"),
-                    o.getBoolean("forever"), o.getBoolean("enabled"))
+                    o.getBoolean("forever"), o.getBoolean("enabled"), o.optBoolean("one", false))
             }
         } catch (_: Exception) {}
     }
@@ -430,7 +452,7 @@ class MainActivity : AppCompatActivity() {
                         Thread.sleep(minOf(1000L, (next - now).coerceAtLeast(50L)))
                         continue
                     }
-                    val msgs = ready.msgs.lines().filter { it.isNotBlank() }
+                    val msgs = parseMsgs(ready)
                     val link = ready.link.trim()
                     if (link != cur) {
                         say("Opening ${ready.name}...")
@@ -452,7 +474,7 @@ class MainActivity : AppCompatActivity() {
                         cur = link
                     }
                     val i = (idx[ready.id] ?: 0).coerceAtMost(msgs.size - 1)
-                    su("input text ${q(msgs[i].replace(" ", "%s"))}")
+                    typeMessage(msgs[i])
                     Thread.sleep(500)
                     if (send == null) send = findSend(dumpUi())
                     if (send == null) { say("Couldn't find the send button."); return@Thread }

@@ -36,6 +36,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var closeBox: CheckBox
     private lateinit var rootDot: android.view.View
     private lateinit var activeText: TextView
+    private lateinit var totalInstancesText: TextView
+    private lateinit var readyInstancesText: TextView
 
     private val BG = 0xFF080B12.toInt()
     private val CARD = 0xFF111827.toInt()
@@ -78,22 +80,62 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.statusBarColor = BG
+        window.navigationBarColor = BG
         load()
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(24), dp(16), dp(24))
+            setPadding(dp(18), dp(24), dp(18), dp(28))
             setBackgroundColor(BG)
         }
+
+        // Brand header
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(22))
+        }
+        val mark = TextView(this).apply {
+            text = "V"; gravity = Gravity.CENTER
+            setTextColor(TXT); textSize = 22f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = rounded(ACCENT, 15)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
+        }
+        brand.addView(mark)
+        val brandCopy = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        brandCopy.addView(TextView(this).apply {
+            text = "VortexXAuto"; setTextColor(TXT); textSize = 22f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        brandCopy.addView(TextView(this).apply {
+            text = "DISCORD AUTOMATION"; setTextColor(MUTED); textSize = 10f
+            letterSpacing = 0.16f
+        })
+        brand.addView(brandCopy)
+        brand.addView(TextView(this).apply {
+            text = "ROOT MODE"; setTextColor(0xFFB7C5FF.toInt()); textSize = 10f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = rounded(0xFF202B49.toInt(), 20)
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+        })
+        root.addView(brand)
+
+        // Dashboard introduction
         root.addView(TextView(this).apply {
-            text = "VortexXhub"; setTextColor(TXT); textSize = 24f
+            text = "Your workspace"; setTextColor(TXT); textSize = 27f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(this).apply {
-            text = "Discord auto-sender for rooted Android"; setTextColor(MUTED); textSize = 13f
-            setPadding(0, dp(2), 0, dp(14))
+            text = "Manage your Discord automation from one place."
+            setTextColor(MUTED); textSize = 14f
+            setPadding(0, dp(5), 0, dp(18))
         })
 
+        // Root readiness card
         val st = card()
         st.setOnClickListener { checkRoot() }
         val stRow = LinearLayout(this).apply {
@@ -108,59 +150,104 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         stCol.addView(TextView(this).apply {
-            text = "Root access"; setTextColor(TXT); textSize = 16f
+            text = "Root access"; setTextColor(TXT); textSize = 15f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
-        rootText = TextView(this).apply { text = "Checking root..."; setTextColor(MUTED); textSize = 13f }
+        rootText = TextView(this).apply {
+            text = "Checking root..."; setTextColor(MUTED); textSize = 12f
+        }
         stCol.addView(rootText)
         stateText = TextView(this).apply {
-            text = "Idle"; setTextColor(MUTED); textSize = 12f
+            text = "IDLE"; setTextColor(MUTED); textSize = 11f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            background = rounded(PILL, 20); setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = rounded(PILL, 20); setPadding(dp(12), dp(7), dp(12), dp(7))
         }
         stRow.addView(rootDot); stRow.addView(stCol); stRow.addView(stateText)
         st.addView(stRow)
 
+        // At-a-glance dashboard stats
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
+        }
+        fun statCard(label: String): Pair<LinearLayout, TextView> {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(15), dp(12), dp(15))
+                background = rounded(CARD, 17, BORDER)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            box.addView(TextView(this).apply {
+                text = label; setTextColor(MUTED); textSize = 12f
+            })
+            val value = TextView(this).apply {
+                text = "0"; setTextColor(TXT); textSize = 25f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(0, dp(5), 0, 0)
+            }
+            box.addView(value)
+            return Pair(box, value)
+        }
+        val totalCard = statCard("TOTAL INSTANCES")
+        val readyCard = statCard("READY TO RUN")
+        totalInstancesText = totalCard.second
+        readyInstancesText = readyCard.second
+        stats.addView(totalCard.first)
+        stats.addView(android.view.View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(10), 1)
+        })
+        stats.addView(readyCard.first)
+        root.addView(stats)
+
         val hdr = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(6), dp(2), dp(2))
+            setPadding(dp(2), dp(2), dp(2), dp(8))
         }
         hdr.addView(TextView(this).apply {
-            text = "Instances"; setTextColor(TXT); textSize = 22f
+            text = "Automation instances"; setTextColor(TXT); textSize = 19f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        activeText = TextView(this).apply { text = "0 active"; setTextColor(MUTED); textSize = 14f }
+        activeText = TextView(this).apply {
+            text = "0 enabled"; setTextColor(MUTED); textSize = 12f
+        }
         hdr.addView(activeText)
         root.addView(hdr)
         root.addView(TextView(this).apply {
-            text = "Top of the list goes first when two are due."; setTextColor(MUTED); textSize = 13f
+            text = "Your saved channels, ordered by priority."
+            setTextColor(MUTED); textSize = 13f
             setPadding(dp(2), 0, 0, dp(12))
         })
         listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(listBox)
-        root.addView(btn("+ Add instance", ACCENT, TXT) {
+        root.addView(btn("+  Add instance", ACCENT, TXT) {
             edit(Inst(System.currentTimeMillis(), "Instance ${list.size + 1}", "", "", null, 1, false, true), true)
         })
-        (root.getChildAt(root.childCount - 1).layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(16)
+        (root.getChildAt(root.childCount - 1).layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(14)
 
-        val opt = card("OPTIONS")
+        val opt = card("RUN OPTIONS")
         closeBox = CheckBox(this).apply {
             text = "Close Discord when everything is done"; isChecked = true; setTextColor(TXT)
+            textSize = 13f
             buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
         }
         opt.addView(closeBox)
 
-        startBtn = btn("Start", GREEN, DARKTXT) { toggleRun() }
+        startBtn = btn("Start automation", GREEN, DARKTXT) { toggleRun() }
         startBtn.textSize = 16f
-        startBtn.layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(4) }
+        startBtn.layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(2) }
         root.addView(startBtn)
         status = TextView(this).apply {
-            text = "Ready."; setTextColor(MUTED); textSize = 14f; setPadding(dp(4), dp(12), dp(4), 0)
+            text = "Ready when you are."; setTextColor(MUTED); textSize = 13f
+            setPadding(dp(4), dp(12), dp(4), 0)
         }
         root.addView(status)
 
-        setContentView(ScrollView(this).apply { setBackgroundColor(BG); addView(root) })
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(BG)
+            isFillViewport = true
+            addView(root)
+        })
         render()
         checkRoot()
     }
@@ -210,7 +297,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun styleStart(running: Boolean) = runOnUiThread {
-        startBtn.text = if (running) "Stop" else "Start"
+        startBtn.text = if (running) "Stop automation" else "Start automation"
         startBtn.setTextColor(if (running) TXT else DARKTXT)
         startBtn.background = rounded(if (running) RED else GREEN, 14)
     }
@@ -218,7 +305,9 @@ class MainActivity : AppCompatActivity() {
     // ---------- instance list ----------
     private fun render() {
         listBox.removeAllViews()
-        activeText.text = "${list.count { it.enabled && ok(it) }} active"
+        activeText.text = "${list.count { it.enabled && ok(it) }} enabled"
+        totalInstancesText.text = list.size.toString()
+        readyInstancesText.text = list.count { it.enabled && ok(it) }.toString()
         if (list.isEmpty()) listBox.addView(TextView(this).apply {
             text = "No instances yet. Tap + Add instance."; setTextColor(MUTED)
             setPadding(dp(4), dp(4), dp(4), dp(14))

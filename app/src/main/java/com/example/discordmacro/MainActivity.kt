@@ -22,8 +22,11 @@ class MainActivity : AppCompatActivity() {
         val gap: Int?, val loops: Int, val forever: Boolean, val enabled: Boolean,
         val one: Boolean = false
     )
-    private data class Node(val cls: String, val desc: String, val pkg: String,
-                            val clickable: Boolean, val cx: Int, val cy: Int)
+    private data class Node(
+        val cls: String, val desc: String, val pkg: String,
+        val text: String, val hint: String, val resourceId: String,
+        val editable: Boolean, val clickable: Boolean, val cx: Int, val cy: Int
+    )
 
     @Volatile private var list: List<Inst> = emptyList()
     @Volatile private var worker: Thread? = null
@@ -889,14 +892,31 @@ class MainActivity : AppCompatActivity() {
             val (l, t, r, bm) = b.destructured
             Node(
                 cls = a("class"), desc = a("content-desc"), pkg = a("package"),
+                text = a("text"), hint = a("hint"), resourceId = a("resource-id"),
+                editable = a("editable") == "true",
                 clickable = a("clickable") == "true",
                 cx = (l.toInt() + r.toInt()) / 2, cy = (t.toInt() + bm.toInt()) / 2
             )
         }.toList()
 
-    private fun findBox(xml: String): Pair<Int, Int>? =
-        nodes(xml).firstOrNull { it.pkg == "com.discord" && it.cls == "android.widget.EditText" }
-            ?.let { Pair(it.cx, it.cy) }
+    private fun findBox(xml: String): Pair<Int, Int>? {
+        val all = nodes(xml)
+        val discordNodes = all.filter { it.pkg.isBlank() || it.pkg == "com.discord" || it.pkg == "com.discord.android" }
+        val candidates = discordNodes.filter { n ->
+            val cls = n.cls.lowercase()
+            val cues = (n.text + " " + n.hint + " " + n.desc + " " + n.resourceId).lowercase()
+            cls.contains("edittext") || n.editable ||
+                n.resourceId.contains("message", ignoreCase = true) ||
+                (cues.contains("message") && (n.clickable || cls.contains("text")))
+        }
+        // Prefer a clearly identified composer, then fall back to an editable field.
+        val best = candidates.firstOrNull { n ->
+            (n.text + " " + n.hint + " " + n.desc + " " + n.resourceId)
+                .contains("message", ignoreCase = true)
+        } ?: candidates.firstOrNull { it.cls.contains("EditText", ignoreCase = true) || it.editable }
+            ?: candidates.lastOrNull()
+        return best?.let { Pair(it.cx, it.cy) }
+    }
 
     private fun findSend(xml: String): Pair<Int, Int>? =
         nodes(xml).firstOrNull {

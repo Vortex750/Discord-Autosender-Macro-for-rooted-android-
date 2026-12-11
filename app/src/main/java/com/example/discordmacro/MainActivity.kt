@@ -1013,4 +1013,4 @@ class MainActivity : AppCompatActivity() {
         }.toList()
         return candidates.maxByOrNull { it.score }?.let { Pair(it.x, it.y) }
     }
-
+}

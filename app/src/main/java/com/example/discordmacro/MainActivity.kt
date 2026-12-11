@@ -751,6 +751,15 @@ class MainActivity : AppCompatActivity() {
         if (list.none { it.enabled && ok(it) }) {
             say("Turn on at least one instance that has a valid link and a message."); return
         }
+        // Keep the Android app process alive while Discord is opened over this Activity.
+        val keepAlive = android.content.Intent(this, AutomationKeepAliveService::class.java)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(keepAlive)
+            else startService(keepAlive)
+        } catch (e: Exception) {
+            say("Could not start background protection: ${e.message}")
+            return
+        }
         styleStart(true); setState(true)
         val close = closeBox.isChecked
         worker = Thread {
@@ -841,6 +850,7 @@ class MainActivity : AppCompatActivity() {
             } finally {
                 if (close) try { su("am force-stop com.discord") } catch (_: Exception) {}
                 worker = null
+                try { stopService(android.content.Intent(this@MainActivity, AutomationKeepAliveService::class.java)) } catch (_: Exception) {}
                 styleStart(false); setState(false)
             }
         }.also { it.start() }

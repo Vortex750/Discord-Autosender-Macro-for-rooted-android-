@@ -975,8 +975,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun findSend(xml: String): Pair<Int, Int>? {
         data class Candidate(val x: Int, val y: Int, val score: Int)
-        val candidates = Regex("<node [^>]*>").findAll(xml).mapNotNull { match ->
-            val tag = match.value
+        val tags = Regex("<node [^>]*>").findAll(xml).map { it.value }.toList()
+        if (tags.isEmpty()) return null
+        val rects = tags.mapNotNull { tag ->
+            val b = Regex("\\bbounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"").find(tag)
+                ?: return@mapNotNull null
+            b.groupValues.drop(1).mapNotNull { it.toIntOrNull() }.takeIf { it.size == 4 }
+        }
+        if (rects.isEmpty()) return null
+        val screenRight = rects.maxOf { it[2] }.coerceAtLeast(1)
+        val screenBottom = rects.maxOf { it[3] }.coerceAtLeast(1)
+        val composerY = findBox(xml)?.second ?: (screenBottom * 0.90).toInt()
+
+        val candidates = tags.mapNotNull { tag ->
             fun attr(name: String) = Regex("\\b$name=\"([^\"]*)\"").find(tag)?.groupValues?.get(1).orEmpty()
             val pkg = attr("package")
             if (pkg.isNotBlank() && pkg != "com.discord" && pkg != "com.discord.android") return@mapNotNull null
@@ -985,11 +996,20 @@ class MainActivity : AppCompatActivity() {
                 ?: return@mapNotNull null
             val v = b.groupValues.drop(1).mapNotNull { it.toIntOrNull() }
             if (v.size != 4) return@mapNotNull null
+            val (l, t, r, bottom) = v
+            val x = (l + r) / 2
+            val y = (t + bottom) / 2
             val label = (attr("content-desc") + " " + attr("text") + " " +
                 attr("resource-id")).lowercase()
-            val explicitSend = label.contains("send") || label.contains("submit")
-            if (!explicitSend) return@mapNotNull null
-            Candidate((v[0] + v[2]) / 2, (v[1] + v[3]) / 2, 100)
+            val explicit = label.contains("send") || label.contains("submit")
+            val nearComposer = kotlin.math.abs(y - composerY) <= (screenBottom * 0.16).toInt()
+            val bottomRight = x >= (screenRight * 0.72).toInt() &&
+                y >= (screenBottom * 0.68).toInt() &&
+                (r - l) <= (screenRight * 0.22).toInt() &&
+                (bottom - t) <= (screenBottom * 0.22).toInt()
+            if (!explicit && !(nearComposer && bottomRight)) return@mapNotNull null
+            val score = if (explicit) 1000 else 100 + (x * 100 / screenRight)
+            Candidate(x, y, score)
         }.toList()
         return candidates.maxByOrNull { it.score }?.let { Pair(it.x, it.y) }
     }

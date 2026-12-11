@@ -970,7 +970,33 @@ class MainActivity : AppCompatActivity() {
                 (rect.width * 20 / screenRight)
             Candidate(rect.cx, rect.cy, score)
         }.toList()
-        return candidates.maxByOrNull { it.score }?.let { Pair(it.x, it.y) }
+        candidates.maxByOrNull { it.score }?.let { return Pair(it.x, it.y) }
+
+        // Discord's landscape/tablet composer can be a non-editable Compose/WebView
+        // container with no useful text or resource ID. Fall back to the widest
+        // app-owned control anchored at the bottom of the chat pane.
+        val bottomBars = Regex("<node [^>]*>").findAll(xml).mapNotNull { match ->
+            val tag = match.value
+            fun attr(name: String) = Regex("\\b$name=\"([^\"]*)\"").find(tag)?.groupValues?.get(1).orEmpty()
+            val pkg = attr("package")
+            if (pkg.isNotBlank() && pkg != "com.discord" && pkg != "com.discord.android") return@mapNotNull null
+            val b = Regex("\\bbounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"").find(tag)
+                ?: return@mapNotNull null
+            val v = b.groupValues.drop(1).mapNotNull { it.toIntOrNull() }
+            if (v.size != 4) return@mapNotNull null
+            val rect = UiBounds(v[0], v[1], v[2], v[3])
+            if (rect.width < (screenRight * 0.45).toInt() ||
+                rect.top < (screenBottom * 0.72).toInt() ||
+                rect.bottom < (screenBottom * 0.88).toInt() ||
+                rect.bottom - rect.top > (screenBottom * 0.22).toInt()) return@mapNotNull null
+            rect
+        }.maxByOrNull { it.width }
+        if (bottomBars != null) return Pair(bottomBars.cx, bottomBars.cy)
+
+        // Last-resort adaptive position for Discord's bottom composer. Account for
+        // the server/channel sidebar in landscape by targeting the right-hand chat pane.
+        val chatLeft = if (screenRight > screenBottom) (screenRight * 0.30).toInt() else 0
+        return Pair((chatLeft + screenRight) / 2, (screenBottom * 0.94).toInt())
     }
 
     private fun findSend(xml: String): Pair<Int, Int>? {
@@ -1011,6 +1037,11 @@ class MainActivity : AppCompatActivity() {
             val score = if (explicit) 1000 else 100 + (x * 100 / screenRight)
             Candidate(x, y, score)
         }.toList()
-        return candidates.maxByOrNull { it.score }?.let { Pair(it.x, it.y) }
+        candidates.maxByOrNull { it.score }?.let { return Pair(it.x, it.y) }
+
+        // Some Discord builds don't expose the send arrow as a clickable node.
+        // Tap the trailing edge of the detected composer instead of failing the run.
+        val box = findBox(xml) ?: return null
+        return Pair((screenRight * 0.95).toInt(), box.second)
     }
 }

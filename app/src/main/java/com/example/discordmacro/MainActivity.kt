@@ -919,29 +919,78 @@ class MainActivity : AppCompatActivity() {
             )
         }.toList()
 
-    private fun findBox(xml: String): Pair<Int, Int>? {
-        val all = nodes(xml)
-        val discordNodes = all.filter { it.pkg.isBlank() || it.pkg == "com.discord" || it.pkg == "com.discord.android" }
-        val candidates = discordNodes.filter { n ->
-            val cls = n.cls.lowercase()
-            val cues = (n.text + " " + n.hint + " " + n.desc + " " + n.resourceId).lowercase()
-            cls.contains("edittext") || n.editable ||
-                n.resourceId.contains("message", ignoreCase = true) ||
-                (cues.contains("message") && (n.clickable || cls.contains("text")))
-        }
-        // Prefer a clearly identified composer, then fall back to an editable field.
-        val best = candidates.firstOrNull { n ->
-            (n.text + " " + n.hint + " " + n.desc + " " + n.resourceId)
-                .contains("message", ignoreCase = true)
-        } ?: candidates.firstOrNull { it.cls.contains("EditText", ignoreCase = true) || it.editable }
-            ?: candidates.lastOrNull()
-        return best?.let { Pair(it.cx, it.cy) }
+    // Resolve composer controls from live accessibility bounds, not fixed pixel positions.
+    private data class UiBounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+        val width get() = (right - left).coerceAtLeast(0)
+        val cx get() = (left + right) / 2
+        val cy get() = (top + bottom) / 2
     }
 
-    private fun findSend(xml: String): Pair<Int, Int>? =
-        nodes(xml).firstOrNull {
-            it.pkg == "com.discord" && it.clickable &&
-                it.cls != "android.widget.EditText" &&
-                it.desc.contains("send", ignoreCase = true)
-        }?.let { Pair(it.cx, it.cy) }
-}
+    private fun findBox(xml: String): Pair<Int, Int>? {
+        val rects = Regex("<node [^>]*>").findAll(xml).mapNotNull { match ->
+            val tag = match.value
+            fun attr(name: String) = Regex("\\b$name=\"([^\"]*)\"").find(tag)?.groupValues?.get(1).orEmpty()
+            val pkg = attr("package")
+            if (pkg.isNotBlank() && pkg != "com.discord" && pkg != "com.discord.android") return@mapNotNull null
+            val b = Regex("\\bbounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"").find(tag)
+                ?: return@mapNotNull null
+            val v = b.groupValues.drop(1).mapNotNull { it.toIntOrNull() }
+            if (v.size != 4) null else UiBounds(v[0], v[1], v[2], v[3])
+        }.toList()
+        if (rects.isEmpty()) return null
+        val screenRight = rects.maxOf { it.right }.coerceAtLeast(1)
+        val screenBottom = rects.maxOf { it.bottom }.coerceAtLeast(1)
+
+        data class Candidate(val x: Int, val y: Int, val score: Int)
+        val candidates = Regex("<node [^>]*>").findAll(xml).mapNotNull { match ->
+            val tag = match.value
+            fun attr(name: String) = Regex("\\b$name=\"([^\"]*)\"").find(tag)?.groupValues?.get(1).orEmpty()
+            val pkg = attr("package")
+            if (pkg.isNotBlank() && pkg != "com.discord" && pkg != "com.discord.android") return@mapNotNull null
+            val b = Regex("\\bbounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"").find(tag)
+                ?: return@mapNotNull null
+            val v = b.groupValues.drop(1).mapNotNull { it.toIntOrNull() }
+            if (v.size != 4) return@mapNotNull null
+            val rect = UiBounds(v[0], v[1], v[2], v[3])
+            val cls = attr("class")
+            val clues = (attr("text") + " " + attr("hint") + " " +
+                attr("content-desc") + " " + attr("resource-id")).lowercase()
+            val explicitComposer = clues.contains("message") || clues.contains("chat input") ||
+                clues.contains("text input") || clues.contains("send a message")
+            val editable = attr("editable") == "true"
+            val editLike = editable || cls.contains("EditText", true) ||
+                cls.contains("TextInput", true) || cls.contains("Compose", true)
+            val wide = rect.width >= (screenRight * 0.30).toInt()
+            val low = rect.cy >= (screenBottom * 0.50).toInt()
+            if (!wide || !low || (!explicitComposer && !editLike)) return@mapNotNull null
+            val score = (if (explicitComposer) 100 else 0) +
+                (if (editable) 80 else 0) +
+                (if (cls.contains("EditText", true)) 50 else 0) +
+                (if (rect.cy >= (screenBottom * 0.70).toInt()) 30 else 0) +
+                (rect.width * 20 / screenRight)
+            Candidate(rect.cx, rect.cy, score)
+        }.toList()
+        return candidates.maxByOrNull { it.score }?.let { Pair(it.x, it.y) }
+    }
+
+    private fun findSend(xml: String): Pair<Int, Int>? {
+        data class Candidate(val x: Int, val y: Int, val score: Int)
+        val candidates = Regex("<node [^>]*>").findAll(xml).mapNotNull { match ->
+            val tag = match.value
+            fun attr(name: String) = Regex("\\b$name=\"([^\"]*)\"").find(tag)?.groupValues?.get(1).orEmpty()
+            val pkg = attr("package")
+            if (pkg.isNotBlank() && pkg != "com.discord" && pkg != "com.discord.android") return@mapNotNull null
+            if (attr("clickable") != "true") return@mapNotNull null
+            val b = Regex("\\bbounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"").find(tag)
+                ?: return@mapNotNull null
+            val v = b.groupValues.drop(1).mapNotNull { it.toIntOrNull() }
+            if (v.size != 4) return@mapNotNull null
+            val label = (attr("content-desc") + " " + attr("text") + " " +
+                attr("resource-id")).lowercase()
+            val explicitSend = label.contains("send") || label.contains("submit")
+            if (!explicitSend) return@mapNotNull null
+            Candidate((v[0] + v[2]) / 2, (v[1] + v[3]) / 2, 100)
+        }.toList()
+        return candidates.maxByOrNull { it.score }?.let { Pair(it.x, it.y) }
+    }
+

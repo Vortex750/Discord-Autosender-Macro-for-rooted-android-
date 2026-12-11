@@ -936,6 +936,32 @@ class MainActivity : AppCompatActivity() {
         val cy get() = (top + bottom) / 2
     }
 
+    private fun emulatorScreenSize(): Pair<Int, Int> {
+        return try {
+            val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "wm size"))
+            val out = p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            val sizes = Regex("(?:Physical|Override) size: (\\d+)x(\\d+)")
+                .findAll(out).toList()
+            val match = sizes.lastOrNull()
+            if (match != null) Pair(match.groupValues[1].toInt(), match.groupValues[2].toInt())
+            else Pair(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        } catch (_: Exception) {
+            Pair(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        }
+    }
+
+    private fun discordIsForeground(): Boolean {
+        return try {
+            val p = Runtime.getRuntime().exec(arrayOf(
+                "su", "-c", "dumpsys activity activities | grep mResumedActivity"
+            ))
+            val out = p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            out.contains("com.discord")
+        } catch (_: Exception) { false }
+    }
+
     private fun findBox(xml: String): Pair<Int, Int>? {
         val rects = Regex("<node [^>]*>").findAll(xml).mapNotNull { match ->
             val tag = match.value
@@ -947,9 +973,9 @@ class MainActivity : AppCompatActivity() {
             val v = b.groupValues.drop(1).mapNotNull { it.toIntOrNull() }
             if (v.size != 4) null else UiBounds(v[0], v[1], v[2], v[3])
         }.toList()
-        if (rects.isEmpty()) return null
-        val screenRight = rects.maxOf { it.right }.coerceAtLeast(1)
-        val screenBottom = rects.maxOf { it.bottom }.coerceAtLeast(1)
+        val measured = emulatorScreenSize()
+        val screenRight = (rects.maxOfOrNull { it.right } ?: measured.first).coerceAtLeast(1)
+        val screenBottom = (rects.maxOfOrNull { it.bottom } ?: measured.second).coerceAtLeast(1)
 
         data class Candidate(val x: Int, val y: Int, val score: Int)
         val candidates = Regex("<node [^>]*>").findAll(xml).mapNotNull { match ->
@@ -1003,8 +1029,10 @@ class MainActivity : AppCompatActivity() {
         }.maxByOrNull { it.width }
         if (bottomBars != null) return Pair(bottomBars.cx, bottomBars.cy)
 
-        // Last-resort adaptive position for Discord's bottom composer. Account for
-        // the server/channel sidebar in landscape by targeting the right-hand chat pane.
+        // Last-resort adaptive position for Discord's bottom composer. This is
+        // used only after confirming Discord is the resumed app, so an empty or
+        // incomplete accessibility tree cannot cause taps in another app.
+        if (!discordIsForeground()) return null
         val chatLeft = if (screenRight > screenBottom) (screenRight * 0.30).toInt() else 0
         return Pair((chatLeft + screenRight) / 2, (screenBottom * 0.94).toInt())
     }

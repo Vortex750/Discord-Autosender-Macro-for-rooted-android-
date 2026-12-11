@@ -778,27 +778,47 @@ class MainActivity : AppCompatActivity() {
                     if (link != cur) {
                         say("Opening ${ready.name}...", ready.name, "INFO")
                         su("am start -a android.intent.action.VIEW -d ${q(link)} com.discord")
-                        Thread.sleep(2500)
+                        // Wait for Discord's channel UI to settle: the composer
+                        // must stay at the same coordinates across 3 consecutive UI dumps.
                         var box: Pair<Int, Int>? = null
-                        val deadline = System.currentTimeMillis() + 40_000
-                        while (box == null && System.currentTimeMillis() < deadline) {
-                            box = findBox(dumpUi())
-                            if (box == null) Thread.sleep(500)
+                        var lastBox: Pair<Int, Int>? = null
+                        var stableReads = 0
+                        val deadline = System.currentTimeMillis() + 60_000
+                        while (stableReads < 3 && System.currentTimeMillis() < deadline) {
+                            val detected = findBox(dumpUi())
+                            if (detected != null && detected == lastBox) stableReads++
+                            else stableReads = if (detected != null) 1 else 0
+                            lastBox = detected
+                            box = detected
+                            if (stableReads < 3) Thread.sleep(700)
                         }
-                        if (box == null) {
-                            say("Couldn't find the message box. Retrying soon.", ready.name, "ERROR")
+                        if (box == null || stableReads < 3) {
+                            say("Discord didn't finish loading the message box. Will retry.", ready.name, "ERROR")
                             due[ready.id] = System.currentTimeMillis() + 30_000
                             continue
                         }
-                        su("input tap ${box.first} ${box.second}")
-                        Thread.sleep(800)
                         cur = link
                     }
                     val i = (idx[ready.id] ?: 0).coerceAtMost(msgs.size - 1)
+                    // Re-find and focus the composer before every message.
+                    val boxNow = findBox(dumpUi())
+                    if (boxNow == null) {
+                        say("Message box isn't ready yet. Waiting for Discord to load.", ready.name, "ERROR")
+                        cur = null
+                        due[ready.id] = System.currentTimeMillis() + 10_000
+                        continue
+                    }
+                    su("input tap ${boxNow.first} ${boxNow.second}")
+                    Thread.sleep(400)
                     typeMessage(msgs[i])
-                    Thread.sleep(500)
-                    if (send == null) send = findSend(dumpUi())
-                    if (send == null) { say("Couldn't find the send button.", ready.name, "ERROR"); return@Thread }
+                    Thread.sleep(700)
+                    send = null
+                    val sendDeadline = System.currentTimeMillis() + 5_000
+                    while (send == null && System.currentTimeMillis() < sendDeadline) {
+                        send = findSend(dumpUi())
+                        if (send == null) Thread.sleep(300)
+                    }
+                    if (send == null) { say("Couldn't find the send button after typing. Message was not sent.", ready.name, "ERROR"); return@Thread }
                     su("input tap ${send.first} ${send.second}")
                     sent++
                     vibrateIfEnabled()
